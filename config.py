@@ -17,8 +17,11 @@ engine = create_engine(
     DATABASE_URL,
     echo=False,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    # Limit per-instance connections for Vercel serverless concurrency.
+    pool_size=1,
+    max_overflow=0,
+    pool_timeout=5,
+    pool_recycle=300,
     connect_args={
         "sslmode": "require",
     }
