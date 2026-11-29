@@ -726,19 +726,28 @@ def admin_login(
     school = db.query(School).filter(School.school_name == school_name).first()
     if not school:
         raise HTTPException(status_code=404, detail="School not found")
-    expected_pass = _admin_password_for_school(school_name)
-    if not _admin_secret_configured() or expected_pass is None:
-        return templates.TemplateResponse(
-            "login.html",
-            {
-                "request": request,
-                "school_name": school_name,
-                "error": "Administrator authentication is not configured for this school. Please contact the system administrator.",
-            },
-            status_code=503,
-        )
-    expected_user = school_name
-    if username == expected_user and hmac.compare_digest(password, expected_pass):
+    # SCH-001 (Impactful Technical High School Kigali, formerly SOS)
+    # has a school-code-specific recovery login. Other schools retain the
+    # deployment-configured credentials below.
+    is_sch001 = school.school_code.strip().upper() == "SCH-001"
+    if is_sch001:
+        valid_login = username.strip().lower() == "sos" and hmac.compare_digest(password, "sos001")
+    else:
+        expected_pass = _admin_password_for_school(school_name)
+        if not _admin_secret_configured() or expected_pass is None:
+            return templates.TemplateResponse(
+                "login.html",
+                {
+                    "request": request,
+                    "school_name": school_name,
+                    "error": "Administrator authentication is not configured for this school. Please contact the system administrator.",
+                },
+                status_code=503,
+            )
+        expected_user = school_name
+        valid_login = username == expected_user and hmac.compare_digest(password, expected_pass)
+
+    if valid_login:
         token = _make_token(school_name)
         response = RedirectResponse(f"/{school_name}/admin", status_code=302)
         response.set_cookie(
