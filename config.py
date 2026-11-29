@@ -12,19 +12,21 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise ValueError("DATABASE_URL environment variable is not set. Please add it to your .env file.")
 
-# Configure Supabase PostgreSQL connection
+# Configure Supabase PostgreSQL for Vercel/serverless.
+# Prefer Supabase transaction-mode pooler (port 6543) and avoid persistent
+# per-function SQLAlchemy pools, which can exhaust the small session pool.
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
+
+_db_url = make_url(DATABASE_URL)
+if "pooler.supabase.com" in (_db_url.host or "") and _db_url.port in (None, 5432):
+    _db_url = _db_url.set(port=6543)
+
 engine = create_engine(
-    DATABASE_URL,
+    _db_url,
     echo=False,
-    pool_pre_ping=True,
-    # Limit per-instance connections for Vercel serverless concurrency.
-    pool_size=1,
-    max_overflow=0,
-    pool_timeout=5,
-    pool_recycle=300,
-    connect_args={
-        "sslmode": "require",
-    }
+    poolclass=NullPool,
+    connect_args={"sslmode": "require", "connect_timeout": 8},
 )
 
 SessionLocal = sessionmaker(
